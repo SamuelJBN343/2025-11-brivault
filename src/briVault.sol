@@ -218,7 +218,7 @@ contract BriVault is ERC4626, Ownable {
         }
 
         uint256 stakeAsset = assets - fee;
-
+        //q: What if the participant deposits multiple times? It will overwrite the previous stake.
         stakedAsset[receiver] = stakeAsset;
 
         uint256 participantShares = _convertToShares(stakeAsset);
@@ -228,6 +228,8 @@ contract BriVault is ERC4626, Ownable {
 
         IERC20(asset()).safeTransferFrom(msg.sender, address(this), stakeAsset);
 
+        //@audit: You pass receiver to the function, but you ignore it here.
+        // q: What if the reciever tries to deposit on behalf of someone else?
         _mint(msg.sender, participantShares);
 
 
@@ -253,15 +255,19 @@ contract BriVault is ERC4626, Ownable {
             revert eventStarted();
         }
 
-        
+        // q: What if the user tries to join multiple times? Are they allowed to switch teams?
         userToCountry[msg.sender] = teams[countryId];
 
         
         uint256 participantShares = balanceOf(msg.sender);
+
+        // q: What if the user tries to join multiple times? This will overwrite their previous shares.
         userSharesToCountry[msg.sender][countryId] = participantShares;
 
+        //@audit: potential duplication, when user join multiple times.
         usersAddress.push(msg.sender);
 
+        // @audit: If a user re-joins, this increments totals again, inflating statistics.
         numberOfParticipants++;
         totalParticipantShares += participantShares;
 

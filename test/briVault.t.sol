@@ -128,7 +128,61 @@ contract BriVaultTest is Test {
         briVault.deposit(5 ether, user1);
         vm.stopPrank();
     }
+    function test_depositOverwrite() public {
+    vm.startPrank(user1);
+    mockToken.approve(address(briVault), 10 ether);
 
+    briVault.deposit(1 ether, user1);
+    uint256 firstDeposit = briVault.stakedAsset(user1);
+
+    briVault.deposit(1 ether, user1);
+    uint256 SecondDeposit = briVault.stakedAsset(user1);
+
+    briVault.deposit(1 ether, user1);
+    uint256 afterThirdDeposit = briVault.stakedAsset(user1);
+
+    vm.stopPrank();
+
+    console.log("First deposit recorded:", firstDeposit);
+    console.log("Second deposit recorded:", SecondDeposit);
+    console.log("After third deposit recorded:", afterThirdDeposit);
+
+    assertEq(afterThirdDeposit, firstDeposit, "Previous deposit was incorrectly accumulated");
+}
+function test_depositForAnotherUser() public {
+    vm.startPrank(user1);
+    mockToken.approve(address(briVault), 5 ether);
+
+    // Attempt to deposit on behalf of user2
+    uint256 shares = briVault.deposit(1 ether, user2);
+
+    vm.stopPrank();
+
+    // Verify minted shares
+    uint256 user1Shares = briVault.balanceOf(user1);
+    uint256 user2Shares = briVault.balanceOf(user2);
+
+    console.log("User1 shares:", user1Shares);
+    console.log("User2 shares:", user2Shares);
+
+    // PoC check: shares are incorrectly minted to user1, not user2
+    assertGt(user1Shares, 0, "User1 should have received shares");
+    assertEq(user2Shares, 0, "User2 should not have received shares");
+}
+function test_convertToSharesEdgeCase() public {
+    vm.startPrank(user1);
+    mockToken.approve(address(briVault), 1 wei);
+
+    // Deposit a very small amount to simulate edge case
+    briVault.deposit(1 wei, user1);
+
+    uint256 shares = briVault._convertToShares(1 wei);
+
+    console.log("Shares returned:", shares);
+
+    // The function applies first-depositor logic even though totalShares may not be zero
+    assertEq(shares, 1, "First-depositor logic applied incorrectly");
+}
     function test_joinEvent_noDeposit() public {
         vm.startPrank(user5);
         mockToken.approve(address(briVault), 5 ether);
@@ -136,6 +190,32 @@ contract BriVaultTest is Test {
         briVault.joinEvent(3);
         vm.stopPrank();
     }
+    function test_joinEventMultipleCallsInflateTotalShares() public {
+    // Arrange: user1 makes a valid deposit
+    vm.startPrank(user1);
+    mockToken.approve(address(briVault), 5 ether);
+    briVault.deposit(5 ether, user1);
+
+    // Act: user1 joins the event multiple times before it starts
+    briVault.joinEvent(0);
+    briVault.joinEvent(1); // joins again, switching teams
+    briVault.joinEvent(2); // joins again, switching teams
+
+    vm.stopPrank();
+
+    // Assert: confirm that totals are inflated
+    uint256 participantCount = briVault.numberOfParticipants();
+    uint256 totalShares = briVault.totalParticipantShares();
+    uint256 userShares = briVault.balanceOf(user1);
+
+    console.log("Participant Count:", participantCount);
+    console.log("Total Participant Shares:", totalShares);
+    console.log("User Shares:", userShares);
+
+    assertEq(participantCount, 3, "Participant count matches duplicate joins");
+    assertEq(totalShares, userShares * 3, "Total shares inflated by multiple joins");
+}
+
 
     function test_joinEvent_success() public {
         vm.startPrank(user1);
